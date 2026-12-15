@@ -1,32 +1,44 @@
 <!DOCTYPE html>
 <html lang="id"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>KO27 Scanner Test</title>
+<meta name="robots" content="noindex,nofollow">
+<title>KO27 Scanner Absensi</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.45 -apple-system,system-ui,Segoe UI,Roboto,sans-serif;background:#0f172a;color:#e2e8f0}
-header{background:#6d28d9;padding:12px 16px;font-weight:700}
-header small{font-weight:400;opacity:.8;margin-left:6px}
-main{max-width:640px;margin:0 auto;padding:12px}
-#wrap{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:3/4;max-height:60vh;width:100%}
+header{background:#6d28d9;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+header b{font-size:15px}header small{opacity:.8;font-size:11px}
+main{max-width:640px;margin:0 auto;padding:10px 12px 40px}
+#conn{font-size:12px;padding:8px 10px;border-radius:8px;background:#1e293b;margin-bottom:8px}
+select{width:100%;min-height:46px;border-radius:10px;border:1px solid #475569;background:#1e293b;color:#e2e8f0;font:600 15px inherit;padding:0 10px;margin-bottom:8px}
+#wrap{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:4/5;max-height:52vh;width:100%}
 video{width:100%;height:100%;object-fit:cover;display:block}
-#frame{position:absolute;inset:18%;border:3px solid #a78bfa;border-radius:12px;display:none}
+#frame{position:absolute;inset:16%;border:3px solid #a78bfa;border-radius:12px;display:none}
 #hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;color:#cbd5e1}
-.row{display:flex;gap:8px;margin:10px 0}
-button{flex:1;min-height:46px;border:0;border-radius:10px;font:600 15px inherit;background:#7c3aed;color:#fff}
+.row{display:flex;gap:8px;margin:8px 0}
+button{flex:1;min-height:48px;border:0;border-radius:10px;font:600 15px inherit;background:#7c3aed;color:#fff}
 button.sec{background:#1e293b;color:#e2e8f0;border:1px solid #475569}
-#res{border-radius:10px;padding:12px;background:#1e293b;min-height:58px}
-.ok{background:#14532d!important}.bad{background:#7f1d1d!important}.warn{background:#713f12!important}
-#log{font:12px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;color:#94a3b8;margin-top:10px}
-#info{font-size:12px;color:#94a3b8;margin-top:8px;word-break:break-all}
+button:disabled{opacity:.45}
+#res{border-radius:12px;padding:12px 14px;background:#1e293b;min-height:70px}
+#res .big{font-size:19px;font-weight:700}
+.ok{background:#14532d!important}.bad{background:#7f1d1d!important}.warn{background:#713f12!important}.wait{background:#1e3a8a!important}
+#stat{display:flex;gap:8px;margin:8px 0;font-size:12px;color:#94a3b8}
+#stat div{flex:1;background:#1e293b;border-radius:8px;padding:6px 8px}
+#stat b{display:block;font-size:18px;color:#e2e8f0}
+#hist{font-size:12px;color:#94a3b8}
+#hist div{padding:5px 0;border-bottom:1px solid #1e293b}
+#info{font-size:11px;color:#64748b;margin-top:12px;word-break:break-all}
 </style></head><body>
-<header>Kickoff DD 2027 &middot; Scanner Test<small>v1 (tanpa backend)</small></header>
+<header><div><b>Kickoff DD 2027 &middot; Scanner Absensi</b><br><small>Scanner v2 &middot; kamera live</small></div><small id="who"></small></header>
 <main>
-<div id="wrap"><video id="v" playsinline muted autoplay></video><div id="frame"></div><div id="hint">Tekan <b>&nbsp;Mulai Kamera&nbsp;</b> lalu izinkan akses kamera</div></div>
-<div class="row"><button id="bStart">Mulai Kamera</button><button id="bFlip" class="sec">Ganti Kamera</button></div>
+<div id="conn">Menghubungkan ke server...</div>
+<select id="sesi" disabled><option>Memuat sesi...</option></select>
+<div id="wrap"><video id="v" playsinline muted autoplay></video><div id="frame"></div><div id="hint">Pilih sesi, lalu tekan <b>&nbsp;Mulai Kamera</b></div></div>
+<div class="row"><button id="bStart" disabled>Mulai Kamera</button><button id="bFlip" class="sec">Ganti Kamera</button></div>
 <div id="res">Belum ada scan.</div>
+<div id="stat"><div><b id="nOk">0</b>Hadir (HP ini)</div><div><b id="nDup">0</b>Sudah absen</div><div><b id="nBad">0</b>Ditolak</div></div>
+<div id="hist"></div>
 <div id="info"></div>
-<div id="log"></div>
 </main>
 <script>
 (function webpackUniversalModuleDefinition(root, factory) {
@@ -10134,26 +10146,76 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
 </script>
 <script>
 (function(){
-var v=document.getElementById('v'),hint=document.getElementById('hint'),frame=document.getElementById('frame'),
-res=document.getElementById('res'),logEl=document.getElementById('log'),info=document.getElementById('info'),
-bStart=document.getElementById('bStart'),bFlip=document.getElementById('bFlip');
-var stream=null,scanning=false,facing='environment',det=null,cv=document.createElement('canvas'),ctx=cv.getContext('2d',{willReadFrequently:true}),
-lastTxt='',lastAt=0,t0=0,n=0,actx=null;
+var GAS_URL='https://script.google.com/macros/s/AKfycbyCcf6bYtZvAl0nKRnCIlYVZ3W0SpsfwfgiSmIJV256ltZRqQ9WathfLGx8YfoHFcBP/exec';
+var CODE='KO27';
+var $=function(id){return document.getElementById(id);};
+var v=$('v'),hint=$('hint'),frame=$('frame'),res=$('res'),conn=$('conn'),sel=$('sesi'),bStart=$('bStart'),bFlip=$('bFlip');
+var st='',sesiId='',agenda=[],stream=null,scanning=false,facing='environment',det=null,
+cv=document.createElement('canvas'),ctx=cv.getContext('2d',{willReadFrequently:true}),
+lastTxt='',lastAt=0,queue=[],busy=false,n={ok:0,dup:0,bad:0},actx=null,wake=null,dead=false;
+
+/* token: dari hash (#st=..&s=..), lalu disimpan per tab & hash dibersihkan */
+(function(){
+  var h=location.hash.replace(/^#/,''),q={};
+  h.split('&').forEach(function(kv){var i=kv.indexOf('=');if(i>0)q[kv.slice(0,i)]=decodeURIComponent(kv.slice(i+1));});
+  if(q.st){st=q.st;sesiId=q.s||'';try{sessionStorage.setItem('ko27_st',st);sessionStorage.setItem('ko27_s',sesiId);}catch(e){}
+    try{history.replaceState(null,'',location.pathname);}catch(e){}}
+  else{try{st=sessionStorage.getItem('ko27_st')||'';sesiId=sessionStorage.getItem('ko27_s')||'';}catch(e){}}
+})();
 try{if('BarcodeDetector' in window)det=new BarcodeDetector({formats:['qr_code']});}catch(e){det=null;}
-info.textContent='Decoder: '+(det?'BarcodeDetector (native)':'jsQR')+' | HTTPS: '+(location.protocol==='https:'||location.protocol==='file:')+' | UA: '+navigator.userAgent;
-function L(m){logEl.textContent=new Date().toLocaleTimeString('id-ID')+'  '+m+'\n'+logEl.textContent;}
-function beep(f){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();var o=actx.createOscillator(),g=actx.createGain();o.frequency.value=f;o.connect(g);g.connect(actx.destination);g.gain.value=.15;o.start();o.stop(actx.currentTime+.12);}catch(e){}}
+$('info').textContent='Decoder: '+(det?'native':'jsQR')+' | '+navigator.userAgent;
+
+function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function api(params){
+  var qs=Object.keys(params).map(function(k){return k+'='+encodeURIComponent(params[k]);}).join('&');
+  var url=GAS_URL+'?'+qs;
+  return fetch(url,{method:'GET',credentials:'omit',redirect:'follow',cache:'no-store'})
+    .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.text();})
+    .then(function(t){try{return JSON.parse(t);}catch(e){throw new Error('Respon bukan JSON (cek setting deployment "Who has access: Anyone")');}})
+    .catch(function(err){return jsonp(url).catch(function(){throw err;});});
+}
+function jsonp(url){
+  return new Promise(function(ok,no){
+    var cb='_ko27cb'+Date.now()+Math.floor(Math.random()*1000),s=document.createElement('script'),t=setTimeout(function(){clean();no(new Error('timeout'));},15000);
+    function clean(){clearTimeout(t);try{delete window[cb];}catch(e){window[cb]=undefined;}if(s.parentNode)s.parentNode.removeChild(s);}
+    window[cb]=function(d){clean();ok(d);};
+    s.onerror=function(){clean();no(new Error('jsonp error'));};
+    s.src=url+'&callback='+cb;document.head.appendChild(s);
+  });
+}
+function beep(f,ms){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();var o=actx.createOscillator(),g=actx.createGain();o.frequency.value=f;o.connect(g);g.connect(actx.destination);g.gain.value=.18;o.start();o.stop(actx.currentTime+(ms||120)/1000);}catch(e){}}
+function vib(p){try{if(navigator.vibrate)navigator.vibrate(p);}catch(e){}}
 function show(cls,html){res.className=cls;res.innerHTML=html;}
-function stop(){scanning=false;if(stream){stream.getTracks().forEach(function(t){t.stop();});stream=null;}v.srcObject=null;frame.style.display='none';hint.style.display='flex';hint.innerHTML='Kamera berhenti.';bStart.textContent='Mulai Kamera';}
+function stat(){$('nOk').textContent=n.ok;$('nDup').textContent=n.dup;$('nBad').textContent=n.bad;}
+function hist(icon,txt){var d=document.createElement('div');d.textContent=new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})+'  '+icon+' '+txt;var h=$('hist');h.insertBefore(d,h.firstChild);while(h.childNodes.length>15)h.removeChild(h.lastChild);}
+function fatal(msg){dead=true;stop();bStart.disabled=true;sel.disabled=true;conn.className='bad';conn.innerHTML=msg;}
+
+function init(){
+  if(!st){fatal('<b>Token scanner tidak ada.</b><br>Buka scanner dari app: tab <b>Absensi</b> &rarr; <b>Siapkan Scanner Kamera</b> &rarr; <b>Buka Scanner Kamera</b>.');return;}
+  api({api:'agenda',st:st}).then(function(r){
+    if(!r||!r.ok){fatal('<b>'+esc(r&&r.error||'Gagal memuat sesi')+'</b>');return;}
+    agenda=r.data||[];CODE=r.code||CODE;
+    $('who').textContent=r.user||'';
+    conn.className='ok';conn.innerHTML='Terhubung &middot; scanner atas nama <b>'+esc(r.user)+'</b>';
+    sel.innerHTML=agenda.map(function(s){return '<option value="'+esc(s.id)+'"'+(s.aktif?'':' disabled')+'>'+esc(s.nama)+' &middot; '+esc(s.tgl)+' '+esc(s.jam)+(s.aktif?'':' (ditutup)')+'</option>';}).join('');
+    var pick=agenda.filter(function(s){return s.id===sesiId&&s.aktif;})[0]||agenda.filter(function(s){return s.aktif;})[0];
+    if(pick){sel.value=pick.id;sesiId=pick.id;sel.disabled=false;bStart.disabled=false;}
+    else{sel.disabled=true;conn.className='warn';conn.innerHTML='Belum ada sesi yang dibuka. Minta Komite PAT membuka sesi di app.';}
+  }).catch(function(e){fatal('<b>Tidak bisa terhubung ke server.</b><br>'+esc(e.message)+'<br>Cek sinyal, lalu muat ulang halaman.');});
+}
+sel.onchange=function(){sesiId=sel.value;try{sessionStorage.setItem('ko27_s',sesiId);}catch(e){}lastTxt='';show('','Sesi diganti ke <b>'+esc(sel.options[sel.selectedIndex].text)+'</b>.');};
+
+function stop(){scanning=false;if(stream){stream.getTracks().forEach(function(t){t.stop();});stream=null;}v.srcObject=null;frame.style.display='none';hint.style.display='flex';hint.innerHTML='Kamera berhenti.';bStart.textContent='Mulai Kamera';try{if(wake){wake.release();wake=null;}}catch(e){}}
 function start(){
-  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){show('bad','getUserMedia tidak didukung di browser ini.');L('NO getUserMedia');return;}
+  if(dead||!sesiId)return;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){show('bad','Browser ini tidak mendukung kamera live.');return;}
   hint.innerHTML='Membuka kamera...';
   navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}},audio:false}).then(function(s){
     stream=s;v.srcObject=s;var p=v.play();if(p&&p.catch)p.catch(function(){});
-    scanning=true;t0=Date.now();hint.style.display='none';frame.style.display='block';bStart.textContent='Stop';
-    var st=s.getVideoTracks()[0].getSettings();L('KAMERA OK '+(st.width||'?')+'x'+(st.height||'?')+' facing='+(st.facingMode||facing));
+    scanning=true;hint.style.display='none';frame.style.display='block';bStart.textContent='Stop';
+    try{if(navigator.wakeLock)navigator.wakeLock.request('screen').then(function(w){wake=w;}).catch(function(){});}catch(e){}
     loop();
-  }).catch(function(e){show('bad','<b>Kamera GAGAL:</b> '+e.name+' &ndash; '+e.message);hint.innerHTML='Kamera ditolak: '+e.name;L('GAGAL '+e.name+': '+e.message);});
+  }).catch(function(e){show('bad','<b>Kamera gagal:</b> '+esc(e.name)+'<br>Izinkan akses kamera di pengaturan browser, lalu coba lagi.');hint.innerHTML='Kamera ditolak: '+esc(e.name);});
 }
 function decodeJsQR(){
   var w=v.videoWidth,h=v.videoHeight;if(!w)return '';
@@ -10165,19 +10227,35 @@ function decodeJsQR(){
 function loop(){
   if(!scanning)return;
   if(v.readyState<2||!v.videoWidth){setTimeout(loop,150);return;}
-  if(det){det.detect(v).then(function(c){if(c&&c.length)hit(c[0].rawValue,'native');setTimeout(loop,120);}).catch(function(){det=null;L('BarcodeDetector error, pindah ke jsQR');setTimeout(loop,120);});return;}
-  var t=decodeJsQR();if(t)hit(t,'jsQR');setTimeout(loop,120);
+  if(det){det.detect(v).then(function(c){if(c&&c.length)onText(c[0].rawValue);setTimeout(loop,120);}).catch(function(){det=null;setTimeout(loop,120);});return;}
+  var t=decodeJsQR();if(t)onText(t);setTimeout(loop,120);
 }
-function hit(t,how){
-  var now=Date.now();if(t===lastTxt&&now-lastAt<3000)return;lastTxt=t;lastAt=now;n++;
-  var dt=((now-t0)/1000).toFixed(1);t0=now;
-  var m=/^KO27\|([^|]{2,20})\|([A-Za-z0-9_-]{6,})$/.exec(t);
-  if(m){show('ok','<b>&#10003; QR KO27 terbaca</b> ('+how+', '+dt+' dtk)<br>ID: <b>'+m[1]+'</b> &middot; sig: '+m[2]+'<br><small>Tes saja &ndash; belum tercatat ke absensi.</small>');beep(880);}
-  else{show('warn','<b>QR terbaca tapi bukan format KO27</b> ('+how+')<br><code></code>');res.querySelector('code').textContent=t;beep(330);}
-  L('#'+n+' '+how+' '+dt+'s: '+t);
+function onText(t){
+  t=String(t||'').trim();if(!t)return;
+  var now=Date.now();if(t===lastTxt&&now-lastAt<4000)return;lastTxt=t;lastAt=now;
+  var parts=t.split('|');
+  if(parts.length!==3||parts[0]!==CODE){n.bad++;stat();show('bad','<div class="big">&#10007; Bukan QR Kickoff</div>');beep(260,220);vib([80,60,80]);hist('✗','bukan QR KO27');return;}
+  if(queue.indexOf(t)<0)queue.push(t);
+  pump();
+}
+function pump(){
+  if(busy||!queue.length)return;
+  busy=true;var t=queue.shift(),pid=t.split('|')[1];
+  show('wait','<div class="big">&#8987; '+esc(pid)+'</div>Mengirim ke server...');
+  api({api:'absen',st:st,sesi:sesiId,qr:t}).then(function(r){
+    if(r&&r.ok&&!r.dup){n.ok++;show('ok','<div class="big">&#10003; HADIR &middot; '+esc(r.nama)+'</div>'+esc(r.persh)+' &middot; '+esc(r.pid)+' &middot; '+esc(r.at)+' WITA'+(r.expected===false?'<br><small>&#9888; di luar expected (tiket berangkat belum Issued)</small>':''));beep(880);vib(60);hist('✓',r.nama+' ('+r.pid+')');}
+    else if(r&&r.ok&&r.dup){n.dup++;show('warn','<div class="big">&#9888; Sudah absen &middot; '+esc(r.nama)+'</div>jam '+esc(r.at)+' WITA oleh '+esc(r.by));beep(520,180);vib([60,40,60]);hist('!',r.nama+' sudah absen');}
+    else if(r&&r.expired){fatal('<b>'+esc(r.error)+'</b>');show('bad','<div class="big">&#10007; Token expired</div>Buka ulang scanner dari app.');beep(260,300);}
+    else{n.bad++;show('bad','<div class="big">&#10007; Ditolak</div>'+esc(r&&r.error||'Gagal')+' ('+esc(pid)+')');beep(260,220);vib([80,60,80]);hist('✗',pid+' '+(r&&r.error||''));}
+    stat();
+  }).catch(function(e){
+    n.bad++;stat();show('bad','<div class="big">&#10007; Gagal kirim</div>'+esc(e.message)+' &mdash; scan ulang '+esc(pid)+'.');beep(260,220);hist('✗',pid+' gagal kirim');lastTxt='';
+  }).then(function(){busy=false;pump();});
 }
 bStart.onclick=function(){scanning?stop():start();};
-bFlip.onclick=function(){facing=facing==='environment'?'user':'environment';L('facing -> '+facing);if(scanning){stop();start();}};
+bFlip.onclick=function(){facing=facing==='environment'?'user':'environment';if(scanning){stop();start();}};
+document.addEventListener('visibilitychange',function(){if(document.hidden&&scanning)stop();});
+init();
 })();
 </script>
 </body></html>
